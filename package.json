@@ -1,0 +1,27 @@
+{
+  "name": "fullstack-project",
+  "version": "1.0.0",
+  "description": "My full Stack Project ",
+  "keywords": [
+    "Gemini",
+    "JWT",
+    "React",
+    "Node",
+    "Javascript",
+    "Resume_Builder"
+  ],
+  "license": "ISC",
+  "author": "Shawn Prabhath",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.5",
+    "nodemon": "^3.1.14"
+  }
+}
