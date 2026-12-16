@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import Blacklist from "../models/blacklist.model.js";
 
 
 function authenticateUser(req, res, next) {
