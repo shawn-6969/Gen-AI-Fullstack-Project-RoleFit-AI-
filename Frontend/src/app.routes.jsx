@@ -13,5 +13,10 @@ import Register from "./features/auth/pages/Register";
   {
     path: "/register",
     element: <Register /> 
+  },
+  {
+    path: "/",
+    element: <div>Home Page</div>
   }
+
  ])
