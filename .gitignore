@@ -1,0 +1,6 @@
+Backend-leftover/
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+Frontend/dist/
