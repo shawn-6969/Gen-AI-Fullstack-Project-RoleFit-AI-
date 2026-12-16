@@ -30,4 +30,9 @@ main{
       border-radius: 0.5rem;
      }
   }
+  a{
+    color: #f50559;
+    text-decoration: none;
+    transition: color 0.2s ease-in-out;
+  }
 }
