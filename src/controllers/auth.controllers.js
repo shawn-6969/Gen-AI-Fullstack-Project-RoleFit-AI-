@@ -1,7 +1,8 @@
 import User from "../models/user.model.js";
-import bcrypt from "bcryptjs";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import cookieParser from "cookie-parser";
+import Blacklist from "../models/blacklist.model.js";
+
 
 
 /**
@@ -81,5 +82,37 @@ async function loginUser(req, res) {
     email: user.email,
   });
 }
+/**
+ * Logs out the current user by clearing the authentication token.
+ * @param {*} req 
+ * @param {*} res 
+ * @returns 
+ */
+async function logoutUser(req, res) {
+  const { token } = req.cookies;
 
-export { registerUser, loginUser };
+  if (token) {
+    await Blacklist.create({ token });
+  }
+
+  res.clearCookie("token");
+  return res.status(200).json({ message: "User logged out successfully" });
+}
+
+/**
+ * @name getMeController
+ * @description Get the currently logged in user's information
+ * @param {*} req
+ * @param {*} res
+ * @returns {Object} The user object without the password
+ */
+async function getMeController(req, res) {
+  const userId = req.user.id;
+  const user = await User.findById(userId).select("-password");
+  if (!user) {
+    return res.status(404).json({ message: "User not found" });
+  }
+  return res.status(200).json({ user });
+}
+
+export { registerUser, loginUser, logoutUser, getMeController };
