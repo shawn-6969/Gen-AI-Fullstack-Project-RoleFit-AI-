@@ -1,67 +1,102 @@
 import { GoogleGenAI } from "@google/genai";
+import puppeteer from "puppeteer";
 import z from "zod";
-import {
-  resume as defaultResume,
-  selfDescription as defaultSelfDescription,
-  jobDescription as defaultJobDescription,
-} from "./temp.js";
 
-const interviewReportSchema=z.object({
+const interviewReportSchema = z.object({
+  matchScore: z.number().describe("A score between 0 and 100 indicating how well the candidate's profile matches the job description."),
   technicalQuestions: z.array(z.object({
-    question: z.string().describe("The technical question that can be  asked during the interview."),
-    answer: z.string().describe(" How to answer the question ,what points to cover in the answer,what approach to take etc ."),
-    intention: z.string().describe("The intention behind the question, such as assessing problem-solving skills or understanding of a specific technology."),
-    topic: z.string().describe("The topic or subject area that the question relates to, such as algorithms, data structures, or a specific programming language."),
+    question: z.string().describe("The technical question that can be asked in the interview."),
+    intention: z.string().describe("The intention of the interviewer behind asking this question."),
+    answer: z.string().describe("How to answer this question, including key points and approach."),
   })),
-  behaviorialQuestions: z.array(z.object({
-    question: z.string().describe("The behavioral question that can be asked during the interview."),
-    answer: z.string().describe("How to answer the question, what points to cover in the answer, what approach to take etc."),
-    intention: z.string().describe("The intention behind the question, such as assessing teamwork, communication skills, or cultural fit."),
+  behavioralQuestions: z.array(z.object({
+    question: z.string().describe("The behavioral question that can be asked in the interview."),
+    intention: z.string().describe("The intention of the interviewer behind asking this question."),
+    answer: z.string().describe("How to answer this question, including key points and approach."),
   })),
   skillGaps: z.array(z.object({
-    skill: z.string().describe("The specific skill that the candidate is lacking or needs improvement in."),
-    importance: z.enum(["low","medium","high"]).describe("The level of importance of the skill gap, indicating how critical it is for the candidate's success in the role."),
-    reason: z.string().describe("The reason why the skill gap is important, explaining how it impacts the candidate's ability to perform in the role."),
+    skill: z.string().describe("A skill the candidate is lacking."),
+    severity: z.enum(["low", "medium", "high"]).describe("The severity of the skill gap."),
   })),
-  preperationPlan: z.string().describe("A detailed plan for the candidate to prepare for the interview, including recommended resources, study materials, and practice exercises."),
-
-  matchScore: z.number().min(0).max(100).default(0).describe("A score indicating how well the candidate's resume and self-description match the job description, with 0 being a poor match and 100 being an excellent match."),
+  preparationPlan: z.array(z.object({
+    day: z.number().describe("The day number in the preparation plan, starting from 1."),
+    focus: z.string().describe("The main focus for this day."),
+    tasks: z.array(z.string()).describe("The tasks to complete on this day."),
+  })),
+  title: z.string().describe("The title of the job for which the report is generated."),
 });
 
-async function generateInterviewReport(
-  candidateResume = defaultResume,
-  candidateDescription = defaultSelfDescription,
-  candidateJobDescription = defaultJobDescription,
-){
+function createAI() {
   const apiKey = process.env.GOOGLE_GENAI_API_KEY;
   if (!apiKey) {
-    throw new Error("GOOGLE_GENAI_API_KEY must be set to generate an interview report.");
+    throw new Error("GOOGLE_GENAI_API_KEY must be set.");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-  const prompt = `generate an interview report for the candidate based on the following information:
-Resume: ${candidateResume}
-Self Description: ${candidateDescription}
-Job Description: ${candidateJobDescription},
-The interview report should include:
-1. A list of technical questions that can be asked during the interview, along with suggested answers, the intention behind each question, and the topic it relates to.
-2. A list of behavioral questions that can be asked during the interview, along with suggested answers and the intention behind each question.
-3. A list of skill gaps that the candidate may have, along with the importance of each skill gap and the reason why it is important.
-4. A detailed preparation plan for the candidate to prepare for the interview, including recommended resources, study materials, and practice exercises.
-5. A match score indicating how well the candidate's resume and self-description match the job description, with 0 being a poor match and 100 being an excellent match.`
-  const response=await ai.models.generateContent({
-    model: "gemini-3.5-flash",
+  return new GoogleGenAI({ apiKey });
+}
+
+async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
+  const prompt = `Generate an interview report for a candidate with the following details:
+Resume: ${resume}
+Self Description: ${selfDescription}
+Job Description: ${jobDescription}`;
+
+  const response = await createAI().models.generateContent({
+    model: "gemini-3-flash-preview",
     contents: prompt,
-    config:{
-      responseMimeType:"application/json",
-      responseJsonSchema:z.toJSONSchema(interviewReportSchema, { target: "draft-7" }),
-    }
-  
-})
+    config: {
+      responseMimeType: "application/json",
+      responseJsonSchema: z.toJSONSchema(interviewReportSchema, { target: "draft-7" }),
+    },
+  });
+
   return JSON.parse(response.text);
 }
-export {generateInterviewReport, interviewReportSchema};
 
+async function generatePdfFromHtml(htmlContent) {
+  const browser = await puppeteer.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(htmlContent, { waitUntil: "networkidle0" });
+    return await page.pdf({
+      format: "A4",
+      margin: {
+        top: "20mm",
+        bottom: "20mm",
+        left: "15mm",
+        right: "15mm",
+      },
+    });
+  } finally {
+    await browser.close();
+  }
+}
 
+async function generateResumePdf({ resume, selfDescription, jobDescription }) {
+  const resumePdfSchema = z.object({
+    html: z.string().describe("HTML content for the generated resume."),
+  });
+  const prompt = `Generate a professional, ATS-friendly, one-to-two-page resume for a candidate with the following details:
+Resume: ${resume}
+Self Description: ${selfDescription}
+Job Description: ${jobDescription}
+Return a JSON object with one field, "html", containing the resume HTML.`;
 
+  const response = await createAI().models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+      responseJsonSchema: z.toJSONSchema(resumePdfSchema, { target: "draft-7" }),
+    },
+  });
 
+  const { html } = JSON.parse(response.text);
+  return generatePdfFromHtml(html);
+}
+
+export {
+  generateInterviewReport,
+  generateResumePdf,
+  interviewReportSchema,
+};

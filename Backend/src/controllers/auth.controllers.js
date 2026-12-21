@@ -1,124 +1,128 @@
-import User from "../models/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import User from "../models/user.model.js";
 import Blacklist from "../models/blacklist.model.js";
 
+const cookieOptions = { httpOnly: true, path: "/" };
 
-
-/**
- * @name registerUser
- * @description Register a new user,expects a username ,email and password in the request body
- * @access public
- * @param {*} req 
- * @param {*} res 
- */
-
-async function registerUser(req, res) {
+async function registerUserController(req, res) {
   const { username, email, password } = req.body;
+
   if (!username || !email || !password) {
-    return res.status(400).json({ message: "Please provide username, email and password" });
+    return res.status(400).json({ message: "Please provide username, email and password." });
   }
 
   const existingUser = await User.findOne({ $or: [{ username }, { email }] });
   if (existingUser) {
-    return res.status(400).json({ message: "Username or email already exists" });
+    return res.status(400).json({
+      message: "Account already exists with this email address or username.",
+    });
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-
-  const newUser = new User({
-    email,
-    username,
-    password: hashedPassword
-  });
-  await newUser.save();
-
+  const user = await User.create({ username, email, password: hashedPassword });
   const token = jwt.sign(
-    { id: newUser._id },
+    { id: user._id, username: user.username },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRE }
+    { expiresIn: "1d" },
   );
-  res.cookie("token", token, { httpOnly: true });
+
+  res.cookie("token", token, cookieOptions);
   return res.status(201).json({
-    message: "User registered successfully",
-    newUser: {
-      id: newUser._id,
-      username: newUser.username,
-      email: newUser.email,
-    }
-    
-  });
-
-}
-
-/**
- * @name loginUser
- * @description Login a user, expects email and password in the request body
- * @access public
- * @param {*} req 
- * @param {*} res 
- */
-async function loginUser(req, res) {
-  const {email, password} = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ message: "Please provide email and password" });
-  }
-  const user=await User.findOne({email});
-  if (!user) {
-    return res.status(400).json({ message: "Invalid email or password" });
-  }
-  const isPasswordValid = await bcrypt.compare(password, user.password);
-  if (!isPasswordValid) {
-    return res.status(400).json({ message: "Invalid  password" });
-  }
-
-  const token = jwt.sign(
-    { id: user._id },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRE }
-  );
-  res.cookie("token", token, { httpOnly: true });
-
-  return res.status(200).json({
-    message: "User logged in successfully",
-    user:{
+    message: "User registered successfully.",
+    user: {
       id: user._id,
       username: user.username,
       email: user.email,
-    }
+    },
   });
 }
-/**
- * Logs out the current user by clearing the authentication token.
- * @param {*} req 
- * @param {*} res 
- * @returns 
- */
-async function logoutUser(req, res) {
-  const { token } = req.cookies;
+
+async function loginUserController(req, res) {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ message: "Please provide email and password." });
+  }
+
+  const user = await User.findOne({ email });
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    return res.status(400).json({ message: "Invalid email or password." });
+  }
+
+  const token = jwt.sign(
+    { id: user._id, username: user.username },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" },
+  );
+
+  res.cookie("token", token, cookieOptions);
+  return res.status(200).json({
+    message: "User logged in successfully.",
+    user: {
+      id: user._id,
+      username: user.username,
+      email: user.email,
+    },
+  });
+}
+
+async function logoutUserController(req, res) {
+  const authorization = req.headers.authorization;
+  const bearerToken = authorization?.startsWith("Bearer ")
+    ? authorization.slice(7).trim()
+    : undefined;
+  const token = bearerToken || req.cookies?.token;
+  let tokenRevoked = false;
 
   if (token) {
-    await Blacklist.create({ token });
+    let tokenIsValid = true;
+    try {
+      jwt.verify(token, process.env.JWT_SECRET);
+    } catch (error) {
+      if (error instanceof jwt.JsonWebTokenError) {
+        tokenIsValid = false;
+      } else {
+        throw error;
+      }
+    }
+
+    if (tokenIsValid) {
+      const alreadyBlacklisted = await Blacklist.findOne({ token });
+      if (alreadyBlacklisted) {
+        tokenRevoked = true;
+      } else {
+        await Blacklist.create({ token });
+        tokenRevoked = true;
+      }
+    }
   }
 
-  res.clearCookie("token");
-  return res.status(200).json({ message: "User logged out successfully" });
+  res.clearCookie("token", cookieOptions);
+  return res.status(200).json({
+    message: "User logged out successfully.",
+    tokenRevoked,
+  });
 }
 
-/**
- * @name getMeController
- * @description Get the currently logged in user's information
- * @param {*} req
- * @param {*} res
- * @returns {Object} The user object without the password
- */
 async function getMeController(req, res) {
-  const userId = req.user.id;
-  const user = await User.findById(userId).select("-password");
+  const user = await User.findById(req.user.id).select("-password");
   if (!user) {
-    return res.status(404).json({ message: "User not found" });
+    return res.status(404).json({ message: "User not found." });
   }
-  return res.status(200).json({ user });
+
+  return res.status(200).json({
+    message: "User details fetched successfully.",
+    user: {
+      id: user._id,
+      username: user.username,
+      email: user.email,
+    },
+  });
 }
 
-export { registerUser, loginUser, logoutUser, getMeController };
+export {
+  registerUserController,
+  loginUserController,
+  logoutUserController,
+  getMeController,
+};
