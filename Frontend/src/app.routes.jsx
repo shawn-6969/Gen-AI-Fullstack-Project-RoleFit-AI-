@@ -2,7 +2,7 @@ import {createBrowserRouter} from "react-router";
 import Login from "./features/auth/pages/Login";
 import Register from "./features/auth/pages/Register";
 import Protected from "./features/auth/components/protected.jsx";
-
+import Home from "./features/interview/pages/Home.jsx";
 
 
 
@@ -17,7 +17,7 @@ import Protected from "./features/auth/components/protected.jsx";
   },
   {
     path: "/",
-    element:<Protected> <div>Home Page</div></Protected>
+    element:<Protected> <div><Home /></div></Protected>
   }
 
  ])
