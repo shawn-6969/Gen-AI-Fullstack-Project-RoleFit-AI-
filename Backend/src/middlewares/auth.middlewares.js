@@ -2,28 +2,39 @@ import jwt from "jsonwebtoken";
 import Blacklist from "../models/blacklist.model.js";
 
 async function authUser(req, res, next) {
-  const authorization = req.headers.authorization;
-  const bearerToken = authorization?.startsWith("Bearer ")
-    ? authorization.slice(7).trim()
-    : undefined;
-  const token = bearerToken || req.cookies?.token;
 
-  if (!token) {
-    return res.status(401).json({ message: "Token not provided." });
-  }
+    const token = req.cookies.token
 
-  const blacklistedToken = await Blacklist.findOne({ token });
-  if (blacklistedToken) {
-    return res.status(401).json({ message: "Token is invalid." });
-  }
+    if (!token) {
+        return res.status(401).json({
+            message: "Token not provided."
+        })
+    }
 
-  try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
-    req.authToken = token;
-    return next();
-  } catch {
-    return res.status(401).json({ message: "Invalid token." });
-  }
+    const isTokenBlacklisted = await Blacklist.findOne({
+        token
+    })
+
+    if (isTokenBlacklisted) {
+        return res.status(401).json({
+            message: "token is invalid"
+        })
+    }
+
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET)
+
+        req.user = decoded
+
+        next()
+
+    } catch (err) {
+
+        return res.status(401).json({
+            message: "Invalid token."
+        })
+    }
+
 }
 
 export default authUser;

@@ -14,6 +14,6 @@ app.use(cors({
 }));
 
 app.use("/api/auth", authRouter);
-app.use("/api/interview", interviewRouter);
+app.use("/api/interview", authRouter,interviewRouter);
 
 export default app;
